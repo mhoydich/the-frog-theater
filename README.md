@@ -1,6 +1,6 @@
 # The Frog Theater
 
-A self-contained WebGL2 & WebAudio magic theater in a single `index.html` — zero external services, zero frameworks, keyboard & phone ready, with reduced-motion support.
+A self-contained WebGL2 & WebAudio magic theater with a local painting bundle — zero external services, zero frameworks, keyboard & phone ready, with reduced-motion support.
 
 **Live Theater:** https://mhoydich.github.io/the-frog-theater/
 
@@ -20,10 +20,15 @@ A self-contained WebGL2 & WebAudio magic theater in a single `index.html` — ze
 Synthesized entirely in WebAudio (starts only after first user tap): modal singing bowls (inharmonic partials `1, 2.77, 5.2, 8.2` with slow detuned-pair beating and 30–45 s ring), rim-circled sung bowls, 7-second generated stereo convolution reverb, thumb piano, copper bell, and per-room ambient beds routed through a transparent master limiter.
 
 ## Updating the Cloakroom & Rebuilding
-Edit `shop.json` (fill in `price`, `buyUrl`, or `mintUrl` — empty URLs show a quiet `Soon`, populated URLs render `Buy ↗` or `Collect ↗`) and rebuild the single-file bundle:
+Edit `shop.json` (fill in `price`, `buyUrl`, or `mintUrl` — empty URLs show a quiet `Soon`, populated URLs render `Buy ↗` or `Collect ↗`) and rebuild the theater:
 
 ```bash
 python3 build.py
 ```
+
+Commit `index.html`, `paintings.js` and `stories/index.html` with the source changes.
+The paintings are embedded in a local script so the foyer and acts also work from disk.
+For a self-contained copy of the performance, run `python3 build.py --standalone` and open
+`scratch/theater.html`. Its reading link points to the published stories.
 
 The 75-second 1080p walkthrough and three `9:16` vertical teaser reels are attached to the GitHub Release (`v1.0`).

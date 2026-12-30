@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""Assembles The Frog Theater into a single self-contained index.html reading shop.json at build time."""
-import base64, json, os
+"""Build the Pages theater and stories. Pass --standalone for a single-file copy too."""
+import argparse, base64, html as h, json, os, re
 
-ROOT = "/home/antigravity/the-frog-theater"
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--standalone", action="store_true")
+args = parser.parse_args()
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+SITE = "https://mhoydich.github.io/the-frog-theater/"
 PAINTINGS = ["1-river", "2-door", "3-birds", "4-hill", "5-moons", "6-breath", "7-penny", "8-encore"]
 
 _cache = {}
@@ -56,21 +61,31 @@ js_audio = read_text(os.path.join(ROOT, "src/audio-engine.js"))
 js_webgl = read_text(os.path.join(ROOT, "src/webgl-engine.js"))
 js_app = read_text(os.path.join(ROOT, "src/app.js"))
 
+# Keep the image bytes in a local script so the page stays small and works over file:// too.
+images = "window.FROG_ASSETS = " + json.dumps(assets) + ";"
+with open(os.path.join(ROOT, "paintings.js"), "w", encoding="utf-8") as f:
+    f.write(images + "\n")
+
 html = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>The Frog Theater</title>
-  <meta name="description" content="A small WebGL2 magic theater: seven painted rooms, original stories, interactive toys, synthesized singing bowls, a hidden encore, and a Cloakroom." />
+  <title>The Frog Theater: seven painted rooms with stories and sound</title>
+  <meta name="description" content="A small theater in your browser. Choose a door in the dark, read a short frog story, touch the painting and ring bronze singing bowls. Works with a keyboard or a phone." />
+  <link rel="canonical" href="{SITE}" />
   <meta property="og:title" content="The Frog Theater" />
   <meta property="og:description" content="Choose a door in the dark. Seven painted rooms, quiet stories, living WebGL2 paintings, and bronze singing bowls." />
   <meta property="og:type" content="website" />
-  <meta property="og:image" content="og-card.jpg" />
+  <meta property="og:url" content="{SITE}" />
+  <meta property="og:image" content="{SITE}og-card.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Three arched doors: a frog at a misty river, a wolf's shadow by a lantern, and a frog under five moons." />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="The Frog Theater" />
   <meta name="twitter:description" content="Seven painted rooms, interactive stories, WebAudio singing bowls, and a Cloakroom." />
-  <meta name="twitter:image" content="og-card.jpg" />
+  <meta name="twitter:image" content="{SITE}og-card.jpg" />
   <style>
 {css}
   </style>
@@ -136,6 +151,7 @@ html = f"""<!DOCTYPE html>
           <span>Visit the Cloakroom</span>
           <span aria-hidden="true">→</span>
         </button>
+        <a class="cloakroom-entry-btn" href="stories/" style="text-decoration:none">Read the seven stories</a>
       </div>
       <span id="foyer-progress" class="foyer-note">Sound begins on your first tap · Keyboard &amp; touch ready</span>
     </div>
@@ -258,8 +274,8 @@ html = f"""<!DOCTYPE html>
     </div>
   </div>
 
+  <script src="paintings.js"></script>
   <script>
-window.FROG_ASSETS = {json.dumps(assets)};
 (function() {{
   const extra = {json.dumps(shop_extra_images)};
   const shop = {json.dumps(shop_data)};
@@ -290,5 +306,65 @@ out_path = os.path.join(ROOT, "index.html")
 with open(out_path, "w", encoding="utf-8") as f:
     f.write(html)
 
+if args.standalone:
+    folder = os.path.join(ROOT, "scratch")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "theater.html"), "w", encoding="utf-8") as f:
+        copy = html.replace('<script src="paintings.js"></script>', f"<script>{images}</script>")
+        f.write(copy.replace('href="stories/"', f'href="{SITE}stories/"'))
+
+# Read only the public acts. Never substitute the encore for a missing story.
+public_acts = js_content.split('slug: "encore"', 1)[0]
+acts = re.findall(
+    r'slug: "([^"]+)",\s*roman: "([^"]+)",\s*title: "([^"]+)".*?story: (\[.*?\n      \])',
+    public_acts, re.S,
+)
+if [act[0] for act in acts] != [name.split("-", 1)[1] for name in PAINTINGS[:-1]]:
+    raise ValueError("Expected the seven public acts in order in src/content.js")
+stories = []
+for slug, roman, title, story in acts:
+    paragraphs = "".join(f"<p>{h.escape(par, quote=False)}</p>" for par in json.loads(story))
+    stories.append(
+        f'<article id="{h.escape(slug)}"><p class="act">Act {h.escape(roman)}</p>'
+        f'<h2>{h.escape(title)}</h2>{paragraphs}</article>'
+    )
+told = "\n".join(stories)
+os.makedirs(os.path.join(ROOT, "stories"), exist_ok=True)
+with open(os.path.join(ROOT, "stories", "index.html"), "w", encoding="utf-8") as f:
+    f.write(f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Seven short frog stories | The Frog Theater</title>
+  <meta name="description" content="The seven stories told in The Frog Theater, as plain text: The Ferryman, The Door, The Birds, The Hill, The Five Moons, The Breath and The Penny." />
+  <link rel="canonical" href="{SITE}stories/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Seven short frog stories" />
+  <meta property="og:description" content="The stories told in The Frog Theater, to read." />
+  <meta property="og:url" content="{SITE}stories/" />
+  <meta property="og:image" content="{SITE}og-card.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <style>
+    body {{ margin: 0; background: #0b0b0a; color: #ece6d8; font: 18px/1.7 Georgia, "Times New Roman", serif; }}
+    main {{ max-width: 640px; margin: 0 auto; padding: 56px 22px 80px; }}
+    h1, h2 {{ font-weight: 400; letter-spacing: 0.03em; line-height: 1.2; }}
+    h2 {{ margin: 0 0 14px; }}
+    article {{ margin-top: 56px; }}
+    .act {{ margin: 0 0 4px; font: 12px/1.4 system-ui, sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: #b5ad9c; }}
+    a {{ color: #d2b278; }}
+  </style>
+</head>
+<body>
+<main>
+<h1>Seven short frog stories</h1>
+<p>These are the stories told behind the seven doors of <a href="../">The Frog Theater</a>, where each one comes with a painting to touch and bowls to ring.</p>
+{told}
+<p style="margin-top:56px"><a href="../">Back to the theater</a></p>
+</main>
+</body>
+</html>
+""")
+
 size_kb = os.path.getsize(out_path) / 1024
-print(f"Built {out_path} ({size_kb:.1f} KB) — 7 acts + shop.json ({len(shop_data.get('items', []))} items), 100% self-contained.")
+print(f"Built {out_path} ({size_kb:.1f} KB), paintings.js and seven stories.")
